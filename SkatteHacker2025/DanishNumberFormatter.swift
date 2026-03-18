@@ -1,0 +1,68 @@
+import Foundation
+
+/// Håndterer danske talformater: "450.000,00" → 450000.0
+enum DanishNumberFormatter {
+
+    /// Parse dansk talformat til Double
+    /// Håndterer: "450.000,00", "450.000", "1.234,56", "1234", "1234,56"
+    static func parse(_ string: String) -> Double? {
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        // Fjern evt. "kr", "kr.", "DKK" suffix
+        var cleaned = trimmed
+            .replacingOccurrences(of: "kr.", with: "")
+            .replacingOccurrences(of: "kr", with: "")
+            .replacingOccurrences(of: "DKK", with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        // Fjern tusindtalsseparator (punktum i dansk format)
+        // Men behold komma som decimal
+        // Strategi: Hvis der er komma, er alt efter komma decimaler
+        // og punktummer er tusindtalsseparatorer
+        if cleaned.contains(",") {
+            cleaned = cleaned.replacingOccurrences(of: ".", with: "")
+            cleaned = cleaned.replacingOccurrences(of: ",", with: ".")
+        } else if cleaned.filter({ $0 == "." }).count > 1 {
+            // Flere punktummer = tusindtalsseparatorer
+            cleaned = cleaned.replacingOccurrences(of: ".", with: "")
+        } else if cleaned.contains(".") {
+            // Ét punktum: check om det er tusindtalsseparator
+            // Hvis der er 3 cifre efter punktum og intet efter, er det tusind-separator
+            let parts = cleaned.split(separator: ".")
+            if parts.count == 2 && parts[1].count == 3 && parts[1].allSatisfy({ $0.isNumber }) {
+                // "450.000" → 450000
+                cleaned = cleaned.replacingOccurrences(of: ".", with: "")
+            }
+            // Ellers er det allerede decimal-format
+        }
+
+        // Håndter negativt fortegn
+        let isNegative = cleaned.hasPrefix("-")
+        if isNegative {
+            cleaned = String(cleaned.dropFirst())
+        }
+
+        guard let value = Double(cleaned) else { return nil }
+        return isNegative ? -value : value
+    }
+
+    /// Formater et tal til dansk visning: "450.000 kr"
+    static func format(_ value: Double, includeCurrency: Bool = true) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.groupingSeparator = "."
+        formatter.decimalSeparator = ","
+        formatter.maximumFractionDigits = 0
+        formatter.minimumFractionDigits = 0
+
+        let formatted = formatter.string(from: NSNumber(value: value)) ?? "\(Int(value))"
+        return includeCurrency ? "\(formatted) kr" : formatted
+    }
+
+    /// Formater med fortegn og farve-indikation
+    static func formatResult(_ value: Double) -> String {
+        let prefix = value >= 0 ? "+" : ""
+        return "\(prefix)\(format(value))"
+    }
+}
