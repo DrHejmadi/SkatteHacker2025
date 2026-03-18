@@ -32,17 +32,18 @@ struct InfoView: View {
                     }
                 }
 
-                GroupBox("Skattesatser 2025") {
+                GroupBox("Skattesatser 2025 (officielle)") {
                     VStack(spacing: 4) {
                         satsRow("AM-bidrag", "8,0%")
-                        satsRow("Bundskat", "12,09%")
-                        satsRow("Topskat (over 588.900 kr.)", "15,0%")
+                        satsRow("Bundskat", "12,01%")
+                        satsRow("Topskat (over 611.800 kr.)", "15,0%")
                         satsRow("Kommuneskat (gns.)", "25,068%")
                         satsRow("Skatteloft", "52,07%")
-                        satsRow("Personfradrag", "49.700 kr.")
-                        satsRow("Beskaeftigelsesfradrag (max)", "45.100 kr.")
-                        satsRow("Aktieskat lav", "27% op til 61.000 kr.")
-                        satsRow("Aktieskat hoej", "42% over 61.000 kr.")
+                        satsRow("Personfradrag", "51.600 kr.")
+                        satsRow("Beskaeftigelsesfradrag", "12,30% max 55.600 kr.")
+                        satsRow("Jobfradrag", "4,50% over 224.500 kr, max 2.900 kr.")
+                        satsRow("Aktieskat lav", "27% op til 63.300 kr.")
+                        satsRow("Aktieskat hoej", "42% over 63.300 kr.")
                     }
                 }
 

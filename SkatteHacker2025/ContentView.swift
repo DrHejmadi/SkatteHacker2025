@@ -359,7 +359,7 @@ struct AnalyseView: View {
 
             sectionCard(title: "Beregnet skat", icon: "building.columns", color: .red) {
                 row("AM-bidrag", result.amBidrag)
-                row("Bundskat (12,09%)", result.bundskat)
+                row("Bundskat (12,01%)", result.bundskat)
                 if result.topskat > 0 { row("Topskat (15%)", result.topskat) }
                 row("Kommuneskat (\(String(format: "%.2f", data.kommuneskattePct))%)", result.kommuneskat)
                 if result.kirkeskat > 0 { row("Kirkeskat (\(String(format: "%.2f", data.kirkeskattePct))%)", result.kirkeskat) }

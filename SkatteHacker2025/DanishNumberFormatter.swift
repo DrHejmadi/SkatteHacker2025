@@ -37,12 +37,17 @@ enum DanishNumberFormatter {
             // Ellers er det allerede decimal-format
         }
 
-        // Håndter negativt fortegn
-        let isNegative = cleaned.hasPrefix("-")
-        if isNegative {
+        // Haandter negativt fortegn (baade leading "-1234" og trailing "1234-")
+        var isNegative = false
+        if cleaned.hasPrefix("-") {
+            isNegative = true
             cleaned = String(cleaned.dropFirst())
+        } else if cleaned.hasSuffix("-") {
+            isNegative = true
+            cleaned = String(cleaned.dropLast())
         }
 
+        cleaned = cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let value = Double(cleaned) else { return nil }
         return isNegative ? -value : value
     }

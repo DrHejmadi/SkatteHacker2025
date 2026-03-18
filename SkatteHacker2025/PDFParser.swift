@@ -368,37 +368,45 @@ final class PDFParser {
         return nil
     }
 
-    /// Udtræk det bedste beløb fra en linje (foretrækker det sidste/største tal)
+    /// Udtraek det bedste beloeb fra en linje
+    /// Foretraekker det SIDSTE tal (beloeb staar typisk til hoejre i tabeller)
+    /// Haandterer ogsaa negative tal (trailing minus: "1.234,56-")
     private static func extractBestAmount(from line: String, nextLine: String?) -> (amount: Double, raw: String)? {
-        // Find alle beløb i linjen
-        let pattern = #"([\d]{1,3}(?:\.[\d]{3})*(?:,\d{1,2})?)"#
+        // Find alle beloeb i linjen (inkl. muligt trailing minus)
+        let pattern = #"-?([\d]{1,3}(?:\.[\d]{3})*(?:,\d{1,2})?)(?:-|\s|$)"#
         guard let regex = try? NSRegularExpression(pattern: pattern) else { return nil }
         let range = NSRange(line.startIndex..., in: line)
         let matches = regex.matches(in: line, range: range)
 
-        var bestAmount: Double = 0
-        var bestRaw: String = ""
+        var lastAmount: Double? = nil
+        var lastRaw: String = ""
 
         for match in matches {
+            let fullRange = Range(match.range, in: line)!
+            let fullMatch = String(line[fullRange]).trimmingCharacters(in: .whitespaces)
+
             if let valueRange = Range(match.range(at: 1), in: line) {
                 let rawValue = String(line[valueRange])
-                if let value = DanishNumberFormatter.parse(rawValue), value > 100 { // Ignorer småtal (årstal, procenter)
-                    if value > bestAmount {
-                        bestAmount = value
-                        bestRaw = rawValue
-                    }
+                if let value = DanishNumberFormatter.parse(rawValue), value > 1 {
+                    // Check for trailing minus (Danish format for negative)
+                    let isNegative = fullMatch.hasSuffix("-") || fullMatch.hasPrefix("-")
+                    let finalValue = isNegative ? -value : value
+
+                    // Brug det SIDSTE tal paa linjen (ikke stoerste), da beloeb staar til hoejre
+                    lastAmount = finalValue
+                    lastRaw = rawValue
                 }
             }
         }
 
-        if bestAmount > 0 {
-            return (bestAmount, bestRaw)
+        if let amount = lastAmount {
+            return (amount, lastRaw)
         }
 
-        // Prøv næste linje
+        // Proev naeste linje
         if let next = nextLine {
             let trimmedNext = next.trimmingCharacters(in: .whitespaces)
-            if let value = DanishNumberFormatter.parse(trimmedNext), value > 100 {
+            if let value = DanishNumberFormatter.parse(trimmedNext), value > 1 {
                 return (value, trimmedNext)
             }
         }

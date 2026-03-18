@@ -329,9 +329,11 @@ struct TaxData: Codable, Equatable {
     }
 
     /// Samlet betalt skat i alt
+    /// NB: betaltUdbytteskat og rubrik66 kan vaere samme beloeb - brug max for at undgaa dobbelt-taelling
     var samletBetaltSkat: Double {
-        betaltASkat + betaltBSkat + betaltAMBidrag + betaltUdbytteskat +
-        betaltEjendomsvaerdiskat + rubrik66_indeholdtUdbytteskat +
+        betaltASkat + betaltBSkat + betaltAMBidrag +
+        max(betaltUdbytteskat, rubrik66_indeholdtUdbytteskat) +
+        betaltEjendomsvaerdiskat +
         rubrik67_betaltSkatUdlandet + rubrik68_acontoskat
     }
 }
