@@ -1,64 +1,48 @@
 import SwiftUI
+import PDFKit
 import UniformTypeIdentifiers
 
 struct ContentView: View {
-    @State private var taxData = TaxData()
-    @State private var result: TaxCalculator.TaxResult?
-    @State private var parsedFields: [PDFParser.ParsedField] = []
-    @State private var showingFilePicker = false
-    @State private var parseError: String?
-    @State private var showingInfo = false
-    @State private var activeTab: Tab = .input
-
-    enum Tab: String, CaseIterable {
-        case input = "Indtast"
-        case result = "Resultat"
-    }
+    @State private var taxData: TaxData?
+    @State private var taxResult: TaxCalculator.TaxResult?
+    @State private var parseResult: PDFParser.ParseResult?
+    @State private var errorMessage: String?
+    @State private var isLoading = false
+    @State private var showFileImporter = false
+    @State private var selectedTab = 0
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                // Header
-                headerView
+                if let result = taxResult {
+                    ResultBanner(result: result)
+                }
 
-                // Tab selector
-                Picker("", selection: $activeTab) {
-                    ForEach(Tab.allCases, id: \.self) { tab in
-                        Text(tab.rawValue).tag(tab)
-                    }
+                Picker("Visning", selection: $selectedTab) {
+                    Text("Import").tag(0)
+                    Text("Analyse").tag(1)
+                    Text("Detaljer").tag(2)
+                    Text("Info").tag(3)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal)
-                .padding(.vertical, 8)
+                .padding(.top, 8)
 
-                // Content
-                ScrollView {
-                    switch activeTab {
-                    case .input:
-                        inputContent
-                    case .result:
-                        resultContent
+                Group {
+                    switch selectedTab {
+                    case 0: importTab
+                    case 1: analyseTab
+                    case 2: detaljerTab
+                    default: InfoView()
                     }
                 }
             }
-            .navigationTitle("Skatte-Hacker 2025")
+            .navigationTitle("SkatteHacker 2025")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
-            .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    Button {
-                        showingInfo = true
-                    } label: {
-                        Image(systemName: "info.circle")
-                    }
-                }
-            }
-            .sheet(isPresented: $showingInfo) {
-                InfoView()
-            }
             .fileImporter(
-                isPresented: $showingFilePicker,
+                isPresented: $showFileImporter,
                 allowedContentTypes: [UTType.pdf],
                 allowsMultipleSelection: false
             ) { result in
@@ -67,167 +51,183 @@ struct ContentView: View {
         }
     }
 
-    // MARK: - Header
+    // MARK: - Import Tab
 
-    private var headerView: some View {
-        VStack(spacing: 8) {
-            if let result = result {
-                resultBanner(result: result)
-            } else {
-                Text("Estimer din skat for 2025")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 4)
-            }
-        }
-    }
-
-    private func resultBanner(result: TaxCalculator.TaxResult) -> some View {
-        VStack(spacing: 4) {
-            Text(result.erGroen ? "PENGE TILBAGE" : "RESTSKAT")
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundStyle(.white.opacity(0.9))
-
-            Text(DanishNumberFormatter.formatResult(result.resultat))
-                .font(.system(size: 32, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 12)
-        .background(result.erGroen ? Color.green : Color.red)
-    }
-
-    // MARK: - Input Content
-
-    private var inputContent: some View {
-        VStack(spacing: 16) {
-            // Import knapper
-            importSection
-
-            // Fejlmeddelelse
-            if let error = parseError {
-                HStack {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.yellow)
-                    Text(error)
-                        .font(.caption)
+    private var importTab: some View {
+        ScrollView {
+            VStack(spacing: 20) {
+                if taxData == nil {
+                    welcomeCard
                 }
-                .padding(10)
-                .background(Color.yellow.opacity(0.1))
-                .cornerRadius(8)
-                .padding(.horizontal)
+
+                importButtons
+
+                if let error = errorMessage {
+                    HStack {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundColor(.orange)
+                        Text(error).font(.subheadline)
+                        Spacer()
+                    }
+                    .padding()
+                    .background(RoundedRectangle(cornerRadius: 10).fill(Color.orange.opacity(0.1)))
+                }
+
+                if let result = parseResult {
+                    parsedDataCard(result)
+                }
+
+                if let result = parseResult, !result.unknownLines.isEmpty {
+                    unknownLinesCard(result.unknownLines)
+                }
+
+                if let result = taxResult, !result.noter.isEmpty {
+                    warningsCard(result.noter)
+                }
             }
+            .padding()
+        }
+    }
 
-            // Parsed fields oversigt
-            if !parsedFields.isEmpty {
-                parsedFieldsSection
-            }
+    private var welcomeCard: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "doc.text.magnifyingglass")
+                .font(.system(size: 48))
+                .foregroundColor(.accentColor)
+            Text("Importer dit Skatteoplysninger-dokument")
+                .font(.headline)
+                .multilineTextAlignment(.center)
+            Text("Download PDF'en fra skat.dk/TastSelv under \"Skatteoplysninger\" og importer den her. Alle data behandles lokalt.")
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(24)
+        .background(RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.05)))
+    }
 
-            // Manuel input
-            ManualInputView(taxData: $taxData)
-
-            // Beregn knap
+    private var importButtons: some View {
+        VStack(spacing: 12) {
             Button {
-                withAnimation {
-                    result = TaxCalculator.beregn(data: taxData)
-                    activeTab = .result
-                }
+                showFileImporter = true
             } label: {
-                Label("Beregn skat", systemImage: "function")
+                Label("Importer Skatteoplysninger PDF", systemImage: "doc.badge.plus")
                     .font(.headline)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding()
+                    .background(Color.accentColor)
+                    .foregroundColor(.white)
+                    .cornerRadius(12)
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.blue)
-            .padding(.horizontal)
-            .padding(.bottom, 20)
-        }
-    }
 
-    private var importSection: some View {
-        VStack(spacing: 10) {
             #if os(macOS)
-            PDFDropView { url in
-                importPDF(url: url)
-            }
-            .frame(height: 100)
-            .padding(.horizontal)
+            PDFDropView { url in loadPDF(url: url) }
+                .frame(height: 80)
             #endif
-
-            Button {
-                showingFilePicker = true
-            } label: {
-                Label("Vælg Skatteoplysninger PDF", systemImage: "doc.fill")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .padding(.horizontal)
 
             Button {
                 pasteFromClipboard()
             } label: {
-                Label("Indsæt fra udklipsholder", systemImage: "doc.on.clipboard")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.bordered)
-            .padding(.horizontal)
-        }
-        .padding(.top, 8)
-    }
-
-    private var parsedFieldsSection: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-                Text("Fundet \(parsedFields.count) felter i PDF")
+                Label("Indsaet fra udklipsholder", systemImage: "doc.on.clipboard")
                     .font(.subheadline)
-                    .fontWeight(.semibold)
-            }
-            .padding(.horizontal)
-
-            ForEach(parsedFields, id: \.feltCode) { field in
-                HStack {
-                    Text("Felt \(field.feltCode)")
-                        .font(.caption)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 60, alignment: .leading)
-                    Text(DanishNumberFormatter.format(field.value))
-                        .font(.caption)
-                        .fontWeight(.semibold)
-                    Spacer()
-                    Text(field.rawValue)
-                        .font(.caption2)
-                        .foregroundStyle(.tertiary)
-                }
-                .padding(.horizontal)
+                    .frame(maxWidth: .infinity)
+                    .padding(12)
+                    .background(Color.secondary.opacity(0.1))
+                    .foregroundColor(.primary)
+                    .cornerRadius(10)
             }
         }
-        .padding(.vertical, 8)
-        .background(Color.green.opacity(0.05))
-        .cornerRadius(10)
-        .padding(.horizontal)
     }
 
-    // MARK: - Result Content
-
-    private var resultContent: some View {
-        VStack(spacing: 16) {
-            if let result = result {
-                ResultView(result: result, taxData: taxData)
-                TaxBreakdownView(result: result)
-            } else {
-                ContentUnavailableView(
-                    "Ingen beregning endnu",
-                    systemImage: "chart.bar.doc.horizontal",
-                    description: Text("Udfyld dine skatteoplysninger og tryk 'Beregn skat'")
-                )
+    private func parsedDataCard(_ result: PDFParser.ParseResult) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Image(systemName: "checkmark.circle.fill").foregroundColor(.green)
+                Text("\(result.fieldCount) felter fundet i \(result.pageCount) sider").font(.headline)
+                Spacer()
+            }
+            Divider()
+            ForEach(result.fields) { field in
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text("Rubrik \(field.feltCode)").font(.caption).foregroundColor(.secondary)
+                        Text(field.label).font(.subheadline)
+                    }
+                    Spacer()
+                    VStack(alignment: .trailing) {
+                        Text(DanishNumberFormatter.format(field.value) + " kr.")
+                            .font(.subheadline).fontWeight(.medium)
+                        Text(field.confidence.rawValue)
+                            .font(.caption2)
+                            .foregroundColor(field.confidence == .high ? .green : .orange)
+                    }
+                }
+                .padding(.vertical, 2)
             }
         }
-        .padding(.bottom, 20)
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+    }
+
+    private func unknownLinesCard(_ lines: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "questionmark.circle").foregroundColor(.orange)
+                Text("Ikke-kategoriserede linjer").font(.headline)
+            }
+            ForEach(lines.prefix(10), id: \.self) { line in
+                Text(line).font(.caption).foregroundColor(.secondary).lineLimit(2)
+            }
+        }
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.orange.opacity(0.05)))
+    }
+
+    private func warningsCard(_ noter: [String]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: "info.circle.fill").foregroundColor(.blue)
+                Text("Bemaerkninger").font(.headline)
+            }
+            ForEach(noter, id: \.self) { note in
+                HStack(alignment: .top) { Text("\u{2022}"); Text(note).font(.caption) }
+                    .foregroundColor(.secondary)
+            }
+        }
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color.blue.opacity(0.05)))
+    }
+
+    // MARK: - Analyse Tab
+
+    private var analyseTab: some View {
+        ScrollView {
+            if let data = taxData, let result = taxResult {
+                AnalyseView(data: data, result: result)
+            } else {
+                placeholder("chart.bar.doc.horizontal", "Importer Skatteoplysninger for at se analysen")
+            }
+        }
+    }
+
+    // MARK: - Detaljer Tab
+
+    private var detaljerTab: some View {
+        ScrollView {
+            if let data = taxData, let result = taxResult {
+                TaxBreakdownView(data: data, result: result)
+            } else {
+                placeholder("list.bullet.rectangle", "Importer Skatteoplysninger for at se detaljer")
+            }
+        }
+    }
+
+    private func placeholder(_ icon: String, _ text: String) -> some View {
+        VStack(spacing: 16) {
+            Image(systemName: icon).font(.system(size: 48)).foregroundColor(.secondary)
+            Text(text).foregroundColor(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.top, 100)
     }
 
     // MARK: - Actions
@@ -236,59 +236,200 @@ struct ContentView: View {
         switch result {
         case .success(let urls):
             guard let url = urls.first else { return }
-            // Request access for sandboxed apps
-            guard url.startAccessingSecurityScopedResource() else {
-                parseError = "Ingen adgang til filen"
-                return
-            }
-            defer { url.stopAccessingSecurityScopedResource() }
-            importPDF(url: url)
+            loadPDF(url: url)
         case .failure(let error):
-            parseError = error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 
-    private func importPDF(url: URL) {
-        do {
-            let (data, fields) = try PDFParser.parse(url: url)
-            withAnimation {
-                self.taxData = data
-                self.parsedFields = fields
-                self.parseError = nil
-                self.result = TaxCalculator.beregn(data: data)
+    private func loadPDF(url: URL) {
+        isLoading = true
+        errorMessage = nil
+        let accessing = url.startAccessingSecurityScopedResource()
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let result = try PDFParser.parse(url: url)
+                let taxResult = TaxCalculator.beregn(data: result.taxData)
+                DispatchQueue.main.async {
+                    self.parseResult = result
+                    self.taxData = result.taxData
+                    self.taxResult = taxResult
+                    self.isLoading = false
+                    self.selectedTab = 1
+                    if accessing { url.stopAccessingSecurityScopedResource() }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    self.errorMessage = error.localizedDescription
+                    self.isLoading = false
+                    if accessing { url.stopAccessingSecurityScopedResource() }
+                }
             }
-        } catch {
-            parseError = error.localizedDescription
         }
     }
 
     private func pasteFromClipboard() {
         #if os(macOS)
         guard let text = NSPasteboard.general.string(forType: .string) else {
-            parseError = "Udklipsholderen er tom"
-            return
+            errorMessage = "Ingen tekst i udklipsholderen"; return
         }
         #else
         guard let text = UIPasteboard.general.string else {
-            parseError = "Udklipsholderen er tom"
-            return
+            errorMessage = "Ingen tekst i udklipsholderen"; return
         }
         #endif
-
         do {
-            let (data, fields) = try PDFParser.parseText(text)
-            withAnimation {
-                self.taxData = data
-                self.parsedFields = fields
-                self.parseError = nil
-                self.result = TaxCalculator.beregn(data: data)
-            }
+            let result = try PDFParser.parseText(text)
+            let taxResult = TaxCalculator.beregn(data: result.taxData)
+            self.parseResult = result
+            self.taxData = result.taxData
+            self.taxResult = taxResult
+            self.selectedTab = 1
         } catch {
-            parseError = error.localizedDescription
+            errorMessage = error.localizedDescription
         }
     }
 }
 
-#Preview {
-    ContentView()
+// MARK: - ResultBanner
+
+struct ResultBanner: View {
+    let result: TaxCalculator.TaxResult
+    var body: some View {
+        HStack(spacing: 16) {
+            Image(systemName: result.erGroen ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
+                .font(.system(size: 32))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.erGroen ? "Penge tilbage" : "Restskat")
+                    .font(.subheadline).fontWeight(.medium)
+                Text("\(DanishNumberFormatter.format(abs(result.resultat))) kr.")
+                    .font(.title).fontWeight(.bold)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Estimat").font(.caption2).foregroundColor(.white.opacity(0.8))
+                Text("Skattear 2025").font(.caption).foregroundColor(.white.opacity(0.8))
+            }
+        }
+        .foregroundColor(.white)
+        .padding()
+        .background(
+            RoundedRectangle(cornerRadius: 16)
+                .fill(result.erGroen
+                    ? LinearGradient(colors: [.green, .green.opacity(0.8)], startPoint: .leading, endPoint: .trailing)
+                    : LinearGradient(colors: [.red, .red.opacity(0.8)], startPoint: .leading, endPoint: .trailing))
+        )
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
 }
+
+// MARK: - AnalyseView
+
+struct AnalyseView: View {
+    let data: TaxData
+    let result: TaxCalculator.TaxResult
+
+    var body: some View {
+        VStack(spacing: 16) {
+            sectionCard(title: "Indkomst", icon: "banknote", color: .green) {
+                row("Bruttoindkomst (foer AM)", result.bruttoIndkomst)
+                row("AM-bidrag (8%)", -result.amBidrag)
+                row("Personlig indkomst efter AM", result.personligIndkomstEfterAM, bold: true)
+                if result.nettoKapitalindkomst != 0 {
+                    Divider()
+                    row("Netto kapitalindkomst", result.nettoKapitalindkomst,
+                        color: result.nettoKapitalindkomst >= 0 ? .green : .red)
+                }
+            }
+
+            sectionCard(title: "Fradrag", icon: "minus.circle", color: .blue) {
+                if result.beskaeftigelsesfradrag > 0 { row("Beskaeftigelsesfradrag", result.beskaeftigelsesfradrag) }
+                if result.jobfradrag > 0 { row("Jobfradrag", result.jobfradrag) }
+                if data.rubrik50_befordring > 0 { row("Befordringsfradrag", data.rubrik50_befordring) }
+                if data.rubrik51_akasse > 0 { row("A-kasse", data.rubrik51_akasse) }
+                if data.rubrik52_fagforening > 0 { row("Fagforening", data.rubrik52_fagforening) }
+                if data.rubrik53_efterloensbidrag > 0 { row("Efterloensbidrag", data.rubrik53_efterloensbidrag) }
+                if data.rubrik54_gaver > 0 { row("Gavefradrag", data.rubrik54_gaver) }
+                if data.rubrik59_andreFradrag > 0 { row("Andre fradrag", data.rubrik59_andreFradrag) }
+                Divider()
+                row("Ligningsmassige fradrag i alt", result.ligningsmaessigeFradrag, bold: true)
+                row("Skattepligtig indkomst", result.skattepligtigIndkomst, bold: true)
+            }
+
+            sectionCard(title: "Beregnet skat", icon: "building.columns", color: .red) {
+                row("AM-bidrag", result.amBidrag)
+                row("Bundskat (12,09%)", result.bundskat)
+                if result.topskat > 0 { row("Topskat (15%)", result.topskat) }
+                row("Kommuneskat (\(String(format: "%.2f", data.kommuneskattePct))%)", result.kommuneskat)
+                if result.kirkeskat > 0 { row("Kirkeskat (\(String(format: "%.2f", data.kirkeskattePct))%)", result.kirkeskat) }
+                if result.ejendomsvaerdiskat > 0 { row("Ejendomsvaerdiskat", result.ejendomsvaerdiskat) }
+                if result.aktieskat > 0 { row("Aktieskat", result.aktieskat) }
+                if result.skatteloftReduktion > 0 { row("Skatteloft-reduktion", -result.skatteloftReduktion, color: .green) }
+                Divider()
+                row("Beregnet skat i alt", result.samletBeregnetSkat, bold: true)
+            }
+
+            sectionCard(title: "Betalt skat", icon: "checkmark.circle", color: .orange) {
+                if data.betaltASkat > 0 { row("Indeholdt A-skat", data.betaltASkat) }
+                if data.betaltBSkat > 0 { row("Betalt B-skat", data.betaltBSkat) }
+                if data.betaltAMBidrag > 0 { row("Betalt AM-bidrag", data.betaltAMBidrag) }
+                if data.betaltUdbytteskat > 0 { row("Indeholdt udbytteskat", data.betaltUdbytteskat) }
+                if data.betaltEjendomsvaerdiskat > 0 { row("Betalt ejendomsvaerdiskat", data.betaltEjendomsvaerdiskat) }
+                Divider()
+                row("Betalt skat i alt", result.samletBetaltSkat, bold: true)
+            }
+
+            // Resultat
+            VStack(spacing: 8) {
+                HStack { Text("RESULTAT").font(.headline); Spacer() }
+                HStack { Text("Betalt skat"); Spacer(); Text(DanishNumberFormatter.format(result.samletBetaltSkat) + " kr.") }
+                HStack { Text("Beregnet skat"); Spacer(); Text("- " + DanishNumberFormatter.format(result.samletBeregnetSkat) + " kr.") }
+                Divider()
+                HStack {
+                    Text(result.erGroen ? "Du faar tilbage" : "Du skylder (restskat)")
+                        .font(.title3).fontWeight(.bold)
+                    Spacer()
+                    Text(DanishNumberFormatter.format(abs(result.resultat)) + " kr.")
+                        .font(.title3).fontWeight(.bold)
+                        .foregroundColor(result.erGroen ? .green : .red)
+                }
+            }
+            .padding()
+            .background(RoundedRectangle(cornerRadius: 12).fill(result.erGroen ? Color.green.opacity(0.05) : Color.red.opacity(0.05)))
+
+            Text("Dette er et estimat. Den endelige aarsopgoerelse fra Skattestyrelsen kan afvige pga. aegtefaelleberegning, reguleringer, procenttillaeg mv.")
+                .font(.caption).foregroundColor(.secondary).padding()
+        }
+        .padding()
+    }
+
+    @ViewBuilder
+    private func sectionCard<Content: View>(title: String, icon: String, color: Color, @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Image(systemName: icon).foregroundColor(color)
+                Text(title).font(.headline)
+            }
+            content()
+        }
+        .padding()
+        .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
+    }
+
+    private func row(_ label: String, _ value: Double, bold: Bool = false, color: Color? = nil) -> some View {
+        HStack {
+            Text(label).font(bold ? .subheadline.bold() : .subheadline)
+            Spacer()
+            Text((value < 0 ? "- " : "") + DanishNumberFormatter.format(abs(value)) + " kr.")
+                .font(bold ? .subheadline.bold() : .subheadline)
+                .foregroundColor(color ?? (value < 0 ? .red : .primary))
+        }
+    }
+}
+
+#if os(iOS)
+extension Color {
+    static let systemGray6 = Color(UIColor.systemGray6)
+}
+#endif

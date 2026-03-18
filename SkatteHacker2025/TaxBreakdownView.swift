@@ -1,109 +1,92 @@
 import SwiftUI
 
 struct TaxBreakdownView: View {
+    let data: TaxData
     let result: TaxCalculator.TaxResult
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label("Skatteberegning", systemImage: "list.bullet.rectangle")
+            Label("Komplet skatteberegning 2025", systemImage: "list.bullet.rectangle")
                 .font(.headline)
 
-            VStack(spacing: 0) {
-                breakdownRow("Personlig indkomst (efter AM)", value: result.personligIndkomstEfterAM)
-                breakdownRow("Skattepligtig indkomst", value: result.skattepligtigIndkomst)
-
-                Divider().padding(.vertical, 6)
-
-                breakdownRow("AM-bidrag (8%)", value: result.amBidrag, style: .tax)
-                breakdownRow("Bundskat (12,09%)", value: result.bundskat, style: .tax)
-
-                if result.topskat > 0 {
-                    breakdownRow("Topskat (15%)", value: result.topskat, style: .tax)
+            // Satser
+            GroupBox("Anvendte satser") {
+                VStack(spacing: 4) {
+                    satsRow("AM-bidrag", "\(String(format: "%.1f", result.skatSatser.amBidragPct))%")
+                    satsRow("Bundskat", "\(String(format: "%.2f", result.skatSatser.bundskattePct))%")
+                    satsRow("Topskat", "\(String(format: "%.1f", result.skatSatser.topskattePct))%")
+                    satsRow("Kommuneskat", "\(String(format: "%.3f", result.skatSatser.kommuneskattePct))%")
+                    if result.skatSatser.kirkeskattePct > 0 {
+                        satsRow("Kirkeskat", "\(String(format: "%.2f", result.skatSatser.kirkeskattePct))%")
+                    }
+                    satsRow("Personfradrag", DanishNumberFormatter.format(TaxCalculator.personfradrag) + " kr.")
+                    satsRow("Topskattgraense", DanishNumberFormatter.format(TaxCalculator.topskatGraense) + " kr.")
+                    satsRow("Skatteloft", "52,07%")
+                    Divider()
+                    satsRow("Estimeret trækpct.", "\(String(format: "%.1f", result.skatSatser.samletTrækpct))%")
                 }
-
-                breakdownRow("Kommuneskat", value: result.kommuneskat, style: .tax)
-
-                if result.kirkeskat > 0 {
-                    breakdownRow("Kirkeskat", value: result.kirkeskat, style: .tax)
-                }
-
-                Divider().padding(.vertical, 6)
-
-                breakdownRow("Samlet beregnet skat", value: result.samletBeregnetSkat, style: .total)
-
-                Divider().padding(.vertical, 6)
-
-                breakdownRow("Betalt A-skat + B-skat", value: result.betaltSkat, style: .paid)
-                breakdownRow("Beskæftigelsesfradrag", value: result.beskaeftigelsesfradrag, style: .deduction)
-                breakdownRow("Jobfradrag", value: result.jobfradrag, style: .deduction)
-
-                Divider().padding(.vertical, 6)
-
-                breakdownRow(
-                    result.erGroen ? "Overskud (penge tilbage)" : "Underskud (restskat)",
-                    value: result.resultat,
-                    style: result.erGroen ? .positive : .negative
-                )
             }
-            .padding(12)
-            .background(Color.systemGray6)
-            .cornerRadius(10)
+
+            // Alle parset felter
+            if !data.parsetFelter.isEmpty {
+                GroupBox("Alle fundne rubrikker (\(data.parsetFelter.count))") {
+                    VStack(spacing: 4) {
+                        ForEach(data.parsetFelter.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }), id: \.key) { key, value in
+                            HStack {
+                                Text("Rubrik \(key)").font(.caption).foregroundColor(.secondary)
+                                Spacer()
+                                Text(DanishNumberFormatter.format(value) + " kr.").font(.caption)
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Metadata
+            if !data.kommunenavn.isEmpty || data.antalArbejdsgivere > 0 {
+                GroupBox("Metadata") {
+                    VStack(spacing: 4) {
+                        if !data.kommunenavn.isEmpty {
+                            satsRow("Kommune", data.kommunenavn)
+                        }
+                        satsRow("Arbejdsgivere fundet", "\(data.antalArbejdsgivere)")
+                        satsRow("Skattear", "\(data.skatteaar)")
+                    }
+                }
+            }
+
+            // Disclaimer
+            GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Vigtig information", systemImage: "exclamationmark.triangle")
+                        .font(.subheadline).fontWeight(.semibold)
+                    Text("Beregningen er et estimat og kan afvige fra den officielle aarsopgoerelse pga.:")
+                        .font(.caption)
+                    VStack(alignment: .leading, spacing: 4) {
+                        bulletPoint("Aegtefaelleoverfoersel af personfradrag")
+                        bulletPoint("Rentefordeling mellem aegtefaeller")
+                        bulletPoint("Procenttillaeg eller -godtgoerelse")
+                        bulletPoint("Saerregel for negativ kapitalindkomst")
+                        bulletPoint("Eventuelle fejl i PDF-parsing")
+                    }
+                }
+            }
         }
-        .padding(.horizontal)
+        .padding()
     }
 
-    enum RowStyle {
-        case normal, tax, total, paid, deduction, positive, negative
-    }
-
-    private func breakdownRow(_ label: String, value: Double, style: RowStyle = .normal) -> some View {
+    private func satsRow(_ label: String, _ value: String) -> some View {
         HStack {
-            Text(label)
-                .font(.subheadline)
-                .fontWeight(style == .total || style == .positive || style == .negative ? .bold : .regular)
-                .foregroundStyle(foregroundColor(for: style))
-
+            Text(label).font(.caption)
             Spacer()
-
-            Text(DanishNumberFormatter.format(value))
-                .font(.subheadline)
-                .fontWeight(style == .total || style == .positive || style == .negative ? .bold : .medium)
-                .foregroundStyle(foregroundColor(for: style))
-        }
-        .padding(.vertical, 3)
-    }
-
-    private func foregroundColor(for style: RowStyle) -> Color {
-        switch style {
-        case .normal: return .primary
-        case .tax: return .red.opacity(0.8)
-        case .total: return .primary
-        case .paid: return .blue
-        case .deduction: return .green.opacity(0.8)
-        case .positive: return .green
-        case .negative: return .red
+            Text(value).font(.caption).fontWeight(.medium)
         }
     }
-}
 
-#Preview {
-    let sampleResult = TaxCalculator.TaxResult(
-        amBidrag: 36000,
-        personligIndkomstEfterAM: 414000,
-        skattepligtigIndkomst: 370000,
-        beskaeftigelsesfradrag: 45100,
-        jobfradrag: 2900,
-        bundskat: 44100,
-        topskat: 0,
-        kommuneskat: 80300,
-        kirkeskat: 2800,
-        samletBeregnetSkat: 163200,
-        betaltSkat: 170000,
-        resultat: 6800,
-        erGroen: true
-    )
-
-    ScrollView {
-        TaxBreakdownView(result: sampleResult)
+    private func bulletPoint(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            Text("\u{2022}").font(.caption)
+            Text(text).font(.caption).foregroundColor(.secondary)
+        }
     }
 }

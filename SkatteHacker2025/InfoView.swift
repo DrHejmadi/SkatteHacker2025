@@ -1,137 +1,92 @@
 import SwiftUI
 
 struct InfoView: View {
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    // Header
-                    VStack(spacing: 8) {
-                        Image(systemName: "building.columns.fill")
-                            .font(.system(size: 50))
-                            .foregroundStyle(.blue)
-
-                        Text("Skatte-Hacker 2025")
-                            .font(.title2)
-                            .fontWeight(.bold)
-
-                        Text("Estimer dit skattemellemværende")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("SkatteHacker 2025", systemImage: "doc.text.magnifyingglass")
+                            .font(.title2).fontWeight(.bold)
+                        Text("Estimerer dit aarsresultat for 2025 baseret paa Skatteoplysninger fra skat.dk")
+                            .font(.subheadline).foregroundColor(.secondary)
                     }
-                    .frame(maxWidth: .infinity)
-                    .padding(.top)
-
-                    // Sådan gør du
-                    infoSection(title: "Sådan bruger du appen", icon: "list.number") {
-                        step(1, "Log ind på skat.dk med MitID")
-                        step(2, "Gå til TastSelv > Skatteoplysninger")
-                        step(3, "Download PDF-eksporten af dine skatteoplysninger for 2025")
-                        step(4, "Åbn PDF'en i denne app (træk den ind eller vælg filen)")
-                        step(5, "Appen udtrækker automatisk dine tal og estimerer dit resultat")
-                    }
-
-                    // Privatliv
-                    infoSection(title: "Privatliv & sikkerhed", icon: "lock.shield.fill") {
-                        bulletPoint("Alle beregninger foregår 100% lokalt på din enhed")
-                        bulletPoint("Ingen data sendes til nogen server")
-                        bulletPoint("Appen kræver ikke netværksadgang")
-                        bulletPoint("Dine skatteoplysninger forlader aldrig din telefon/computer")
-                    }
-
-                    // Vigtige begrænsninger
-                    infoSection(title: "Begrænsninger", icon: "exclamationmark.triangle.fill") {
-                        bulletPoint("Dette er et ESTIMAT – ikke en officiel beregning")
-                        bulletPoint("Ægtefællefordeling er ikke medregnet")
-                        bulletPoint("Aktieindkomst beskattes separat og er forenklet her")
-                        bulletPoint("Særlige fradrag og tillæg kan mangle")
-                        bulletPoint("Brug altid Skats officielle beregner for det præcise tal")
-                    }
-
-                    // Satser
-                    infoSection(title: "Skattestatser 2025", icon: "percent") {
-                        rateRow("AM-bidrag", "8,0%")
-                        rateRow("Bundskat", "12,09%")
-                        rateRow("Topskat", "15,0%")
-                        rateRow("Topskatgrænse", "588.900 kr")
-                        rateRow("Personfradrag", "49.700 kr")
-                        rateRow("Skatteloft", "52,07%")
-                        rateRow("Beskæftigelsesfradrag", "10,65% (max 45.100 kr)")
-                    }
-
-                    Text("Version 1.0")
-                        .font(.caption)
-                        .foregroundStyle(.tertiary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.bottom)
                 }
-                .padding(.horizontal)
-            }
-            .navigationTitle("Om appen")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .automatic) {
-                    Button("Luk") { dismiss() }
+
+                GroupBox("Saadan bruger du appen") {
+                    VStack(alignment: .leading, spacing: 12) {
+                        step(1, "Log ind paa skat.dk med MitID")
+                        step(2, "Gaa til TastSelv > Skatteoplysninger 2025")
+                        step(3, "Download PDF-dokumentet")
+                        step(4, "Importer PDF'en i denne app")
+                        step(5, "Se dit estimerede resultat (groen/roed)")
+                    }
                 }
-            }
-        }
-    }
 
-    private func infoSection<Content: View>(title: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label(title, systemImage: icon)
-                .font(.headline)
+                GroupBox("Privatliv og sikkerhed") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Label("Alle data behandles lokalt", systemImage: "lock.shield")
+                            .font(.subheadline).fontWeight(.medium)
+                        Text("Dine skatteoplysninger forlader aldrig din enhed. Der sendes ingen data til servere. Appen fungerer helt offline efter installation.")
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }
 
-            VStack(alignment: .leading, spacing: 6) {
-                content()
+                GroupBox("Skattesatser 2025") {
+                    VStack(spacing: 4) {
+                        satsRow("AM-bidrag", "8,0%")
+                        satsRow("Bundskat", "12,09%")
+                        satsRow("Topskat (over 588.900 kr.)", "15,0%")
+                        satsRow("Kommuneskat (gns.)", "25,068%")
+                        satsRow("Skatteloft", "52,07%")
+                        satsRow("Personfradrag", "49.700 kr.")
+                        satsRow("Beskaeftigelsesfradrag (max)", "45.100 kr.")
+                        satsRow("Aktieskat lav", "27% op til 61.000 kr.")
+                        satsRow("Aktieskat hoej", "42% over 61.000 kr.")
+                    }
+                }
+
+                GroupBox("Begraensninger") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        limitation("Aegtefaelleberegning kraever begge parters data")
+                        limitation("Procenttillaeg/-godtgoerelse beregnes ikke")
+                        limitation("Udenlandsk indkomst kan have saerregler")
+                        limitation("PDF-parsing kan misse felter afhaengigt af format")
+                        limitation("Virksomhedsordningen haandteres ikke fuldt ud")
+                    }
+                }
+
+                Text("Version 2.0 \u{2022} Udviklet med Claude")
+                    .font(.caption2).foregroundColor(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.systemGray6)
-            .cornerRadius(10)
+            .padding()
         }
     }
 
     private func step(_ number: Int, _ text: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 12) {
             Text("\(number)")
-                .font(.caption)
-                .fontWeight(.bold)
-                .foregroundStyle(.white)
-                .frame(width: 22, height: 22)
-                .background(Circle().fill(.blue))
-
-            Text(text)
-                .font(.subheadline)
+                .font(.caption).fontWeight(.bold)
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.accentColor))
+                .foregroundColor(.white)
+            Text(text).font(.subheadline)
         }
     }
 
-    private func bulletPoint(_ text: String) -> some View {
-        HStack(alignment: .top, spacing: 8) {
-            Text("•")
-                .foregroundStyle(.secondary)
-            Text(text)
-                .font(.subheadline)
-        }
-    }
-
-    private func rateRow(_ label: String, _ value: String) -> some View {
+    private func satsRow(_ label: String, _ value: String) -> some View {
         HStack {
-            Text(label)
-                .font(.subheadline)
+            Text(label).font(.caption)
             Spacer()
-            Text(value)
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .foregroundStyle(.secondary)
+            Text(value).font(.caption).fontWeight(.medium)
         }
     }
-}
 
-#Preview {
-    InfoView()
+    private func limitation(_ text: String) -> some View {
+        HStack(alignment: .top, spacing: 4) {
+            Image(systemName: "exclamationmark.triangle").font(.caption2).foregroundColor(.orange)
+            Text(text).font(.caption).foregroundColor(.secondary)
+        }
+    }
 }
