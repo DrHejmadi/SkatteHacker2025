@@ -4,6 +4,8 @@ struct TaxBreakdownView: View {
     let data: TaxData
     let result: TaxCalculator.TaxResult
 
+    // MARK: - Body
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Label("Komplet skatteberegning 2025", systemImage: "list.bullet.rectangle")
@@ -74,6 +76,8 @@ struct TaxBreakdownView: View {
         }
         .padding()
     }
+
+    // MARK: - Helper Views
 
     private func satsRow(_ label: String, _ value: String) -> some View {
         HStack {

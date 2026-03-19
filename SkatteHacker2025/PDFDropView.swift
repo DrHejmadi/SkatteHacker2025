@@ -31,6 +31,8 @@ struct PDFDropView: View {
                         .fill(isTargeted ? Color.blue.opacity(0.05) : Color.clear)
                 )
         )
+        .accessibilityLabel("Traek og slip zone for Skatteoplysninger PDF")
+        .accessibilityHint("Traek en PDF-fil hertil for at importere skatteoplysninger")
         .onDrop(of: [UTType.pdf, UTType.fileURL], isTargeted: $isTargeted) { providers in
             handleDrop(providers)
         }

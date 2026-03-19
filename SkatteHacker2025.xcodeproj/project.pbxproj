@@ -12,8 +12,6 @@
 		A10000003 /* TaxCalculator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000003; };
 		A10000004 /* PDFParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000004; };
 		A10000005 /* TaxData.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000005; };
-		A10000006 /* ManualInputView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000006; };
-		A10000007 /* ResultView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000007; };
 		A10000008 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000008; };
 		A10000009 /* PDFDropView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000009; };
 		A10000010 /* DanishNumberFormatter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010; };
@@ -27,8 +25,6 @@
 		A20000003 /* TaxCalculator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxCalculator.swift; sourceTree = "<group>"; };
 		A20000004 /* PDFParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFParser.swift; sourceTree = "<group>"; };
 		A20000005 /* TaxData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TaxData.swift; sourceTree = "<group>"; };
-		A20000006 /* ManualInputView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManualInputView.swift; sourceTree = "<group>"; };
-		A20000007 /* ResultView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResultView.swift; sourceTree = "<group>"; };
 		A20000008 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000009 /* PDFDropView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFDropView.swift; sourceTree = "<group>"; };
 		A20000010 /* DanishNumberFormatter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DanishNumberFormatter.swift; sourceTree = "<group>"; };
@@ -65,9 +61,7 @@
 				A20000003 /* TaxCalculator.swift */,
 				A20000004 /* PDFParser.swift */,
 				A20000010 /* DanishNumberFormatter.swift */,
-				A20000006 /* ManualInputView.swift */,
 				A20000009 /* PDFDropView.swift */,
-				A20000007 /* ResultView.swift */,
 				A20000011 /* TaxBreakdownView.swift */,
 				A20000012 /* InfoView.swift */,
 				A20000008 /* Assets.xcassets */,
@@ -157,8 +151,6 @@
 				A10000003 /* TaxCalculator.swift in Sources */,
 				A10000004 /* PDFParser.swift in Sources */,
 				A10000005 /* TaxData.swift in Sources */,
-				A10000006 /* ManualInputView.swift in Sources */,
-				A10000007 /* ResultView.swift in Sources */,
 				A10000009 /* PDFDropView.swift in Sources */,
 				A10000010 /* DanishNumberFormatter.swift in Sources */,
 				A10000011 /* TaxBreakdownView.swift in Sources */,

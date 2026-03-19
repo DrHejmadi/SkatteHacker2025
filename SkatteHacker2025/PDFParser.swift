@@ -36,13 +36,13 @@ final class PDFParser {
     }
 
     /// Resultat af en parsing med statistik
+    /// Fix #1: rawText fjernet - indeholdt CPR og sensitiv data
     struct ParseResult {
         let taxData: TaxData
         let fields: [ParsedField]
-        let rawText: String
         let pageCount: Int
-        let unknownLines: [String]   // Linjer med beløb vi ikke kunne kategorisere
-        let warnings: [String]       // Advarsler til brugeren
+        let unknownLines: [String]   // CPR-scrubbet
+        let warnings: [String]
 
         var fieldCount: Int { fields.count }
         var hasData: Bool { !fields.isEmpty }
@@ -275,7 +275,15 @@ final class PDFParser {
                     trimmed.contains(field.rawValue) || trimmed.contains(field.label)
                 }
                 if !alreadyMatched && !trimmed.hasPrefix("---") {
-                    unknownLines.append(trimmed)
+                    // Fix #2: Scrub CPR numbers before displaying
+                    let cprPattern = #"\d{6}-?\d{4}"#
+                    if let cprRegex = try? NSRegularExpression(pattern: cprPattern) {
+                        let scrubRange = NSRange(trimmed.startIndex..., in: trimmed)
+                        let sanitized = cprRegex.stringByReplacingMatches(in: trimmed, range: scrubRange, withTemplate: "XXXXXX-XXXX")
+                        unknownLines.append(sanitized)
+                    } else {
+                        unknownLines.append(trimmed)
+                    }
                 }
             }
         }
@@ -313,7 +321,6 @@ final class PDFParser {
         return ParseResult(
             taxData: data,
             fields: fields.sorted { $0.feltCode.localizedStandardCompare($1.feltCode) == .orderedAscending },
-            rawText: text,
             pageCount: pageCount,
             unknownLines: Array(unknownLines.prefix(20)),
             warnings: warnings
@@ -382,7 +389,7 @@ final class PDFParser {
         var lastRaw: String = ""
 
         for match in matches {
-            let fullRange = Range(match.range, in: line)!
+            guard let fullRange = Range(match.range, in: line) else { continue }
             let fullMatch = String(line[fullRange]).trimmingCharacters(in: .whitespaces)
 
             if let valueRange = Range(match.range(at: 1), in: line) {

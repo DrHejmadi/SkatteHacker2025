@@ -10,6 +10,9 @@ struct ContentView: View {
     @State private var isLoading = false
     @State private var showFileImporter = false
     @State private var selectedTab = 0
+    @Environment(\.scenePhase) private var scenePhase  // Fix #3: Security
+
+    // MARK: - Body
 
     var body: some View {
         NavigationStack {
@@ -48,6 +51,12 @@ struct ContentView: View {
             ) { result in
                 handleFileImport(result)
             }
+            // Fix #3: Clear sensitive data when app backgrounds
+            .onChange(of: scenePhase) { _, newPhase in
+                if newPhase == .background {
+                    parseResult = nil  // May contain CPR in rawText/unknownLines
+                }
+            }
         }
     }
 
@@ -56,16 +65,12 @@ struct ContentView: View {
     private var importTab: some View {
         ScrollView {
             VStack(spacing: 20) {
-                if taxData == nil {
-                    welcomeCard
-                }
-
+                if taxData == nil { welcomeCard }
                 importButtons
 
                 if let error = errorMessage {
                     HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundColor(.orange)
+                        Image(systemName: "exclamationmark.triangle.fill").foregroundColor(.orange)
                         Text(error).font(.subheadline)
                         Spacer()
                     }
@@ -76,11 +81,9 @@ struct ContentView: View {
                 if let result = parseResult {
                     parsedDataCard(result)
                 }
-
                 if let result = parseResult, !result.unknownLines.isEmpty {
                     unknownLinesCard(result.unknownLines)
                 }
-
                 if let result = taxResult, !result.noter.isEmpty {
                     warningsCard(result.noter)
                 }
@@ -92,15 +95,11 @@ struct ContentView: View {
     private var welcomeCard: some View {
         VStack(spacing: 12) {
             Image(systemName: "doc.text.magnifyingglass")
-                .font(.system(size: 48))
-                .foregroundColor(.accentColor)
+                .font(.system(size: 48)).foregroundColor(.accentColor)
             Text("Importer dit Skatteoplysninger-dokument")
-                .font(.headline)
-                .multilineTextAlignment(.center)
+                .font(.headline).multilineTextAlignment(.center)
             Text("Download PDF'en fra skat.dk/TastSelv under \"Skatteoplysninger\" og importer den her. Alle data behandles lokalt.")
-                .font(.subheadline)
-                .foregroundColor(.secondary)
-                .multilineTextAlignment(.center)
+                .font(.subheadline).foregroundColor(.secondary).multilineTextAlignment(.center)
         }
         .padding(24)
         .background(RoundedRectangle(cornerRadius: 16).fill(Color.accentColor.opacity(0.05)))
@@ -108,37 +107,23 @@ struct ContentView: View {
 
     private var importButtons: some View {
         VStack(spacing: 12) {
-            Button {
-                showFileImporter = true
-            } label: {
+            Button { showFileImporter = true } label: {
                 Label("Importer Skatteoplysninger PDF", systemImage: "doc.badge.plus")
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding()
-                    .background(Color.accentColor)
-                    .foregroundColor(.white)
-                    .cornerRadius(12)
+                    .font(.headline).frame(maxWidth: .infinity).padding()
+                    .background(Color.accentColor).foregroundColor(.white).cornerRadius(12)
             }
-
             #if os(macOS)
-            PDFDropView { url in loadPDF(url: url) }
-                .frame(height: 80)
+            PDFDropView { url in loadPDF(url: url) }.frame(height: 80)
             #endif
-
-            Button {
-                pasteFromClipboard()
-            } label: {
+            Button { pasteFromClipboard() } label: {
                 Label("Indsaet fra udklipsholder", systemImage: "doc.on.clipboard")
-                    .font(.subheadline)
-                    .frame(maxWidth: .infinity)
-                    .padding(12)
-                    .background(Color.secondary.opacity(0.1))
-                    .foregroundColor(.primary)
-                    .cornerRadius(10)
+                    .font(.subheadline).frame(maxWidth: .infinity).padding(12)
+                    .background(Color.secondary.opacity(0.1)).foregroundColor(.primary).cornerRadius(10)
             }
         }
     }
 
+    // Fix #7: Confidence indicator with icon (not color-only)
     private func parsedDataCard(_ result: PDFParser.ParseResult) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
@@ -157,9 +142,13 @@ struct ContentView: View {
                     VStack(alignment: .trailing) {
                         Text(DanishNumberFormatter.format(field.value) + " kr.")
                             .font(.subheadline).fontWeight(.medium)
-                        Text(field.confidence.rawValue)
-                            .font(.caption2)
-                            .foregroundColor(field.confidence == .high ? .green : .orange)
+                        HStack(spacing: 2) {
+                            Image(systemName: field.confidence == .high ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
+                                .font(.caption2)
+                            Text(field.confidence.rawValue).font(.caption2)
+                        }
+                        .foregroundColor(field.confidence == .high ? .green : .orange)
+                        .accessibilityLabel("Sikkerhed: \(field.confidence.rawValue)")
                     }
                 }
                 .padding(.vertical, 2)
@@ -242,29 +231,30 @@ struct ContentView: View {
         }
     }
 
+    // Fix #15: Use Swift concurrency instead of DispatchQueue
+    // Fix #4: Clean up temp PDF after parsing
     private func loadPDF(url: URL) {
         isLoading = true
         errorMessage = nil
-        let accessing = url.startAccessingSecurityScopedResource()
-        DispatchQueue.global(qos: .userInitiated).async {
+        Task {
+            let accessing = url.startAccessingSecurityScopedResource()
             do {
-                let result = try PDFParser.parse(url: url)
+                let result = try await Task.detached {
+                    try PDFParser.parse(url: url)
+                }.value
                 let taxResult = TaxCalculator.beregn(data: result.taxData)
-                DispatchQueue.main.async {
-                    self.parseResult = result
-                    self.taxData = result.taxData
-                    self.taxResult = taxResult
-                    self.isLoading = false
-                    self.selectedTab = 1
-                    if accessing { url.stopAccessingSecurityScopedResource() }
-                }
+                self.parseResult = result
+                self.taxData = result.taxData
+                self.taxResult = taxResult
+                self.isLoading = false
+                self.selectedTab = 1
             } catch {
-                DispatchQueue.main.async {
-                    self.errorMessage = error.localizedDescription
-                    self.isLoading = false
-                    if accessing { url.stopAccessingSecurityScopedResource() }
-                }
+                self.errorMessage = error.localizedDescription
+                self.isLoading = false
             }
+            if accessing { url.stopAccessingSecurityScopedResource() }
+            // Fix #4: Clean up temp PDF file after parsing
+            try? FileManager.default.removeItem(at: url)
         }
     }
 
@@ -321,6 +311,13 @@ struct ResultBanner: View {
         )
         .padding(.horizontal)
         .padding(.top, 8)
+        // Fix #5: VoiceOver accessibility for green/red banner
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            result.erGroen
+                ? "Du faar \(DanishNumberFormatter.format(abs(result.resultat), includeCurrency: false)) kroner tilbage. Estimat for skatteaar 2025."
+                : "Du skylder \(DanishNumberFormatter.format(abs(result.resultat), includeCurrency: false)) kroner i restskat. Estimat for skatteaar 2025."
+        )
     }
 }
 
@@ -380,7 +377,7 @@ struct AnalyseView: View {
                 row("Betalt skat i alt", result.samletBetaltSkat, bold: true)
             }
 
-            // Resultat
+            // Fix #8: Resultat section with accessibility
             VStack(spacing: 8) {
                 HStack { Text("RESULTAT").font(.headline); Spacer() }
                 HStack { Text("Betalt skat"); Spacer(); Text(DanishNumberFormatter.format(result.samletBetaltSkat) + " kr.") }
@@ -394,6 +391,12 @@ struct AnalyseView: View {
                         .font(.title3).fontWeight(.bold)
                         .foregroundColor(result.erGroen ? .green : .red)
                 }
+                .accessibilityElement(children: .combine)
+                .accessibilityLabel(
+                    result.erGroen
+                        ? "Du faar \(Int(abs(result.resultat))) kroner tilbage"
+                        : "Du skylder \(Int(abs(result.resultat))) kroner i restskat"
+                )
             }
             .padding()
             .background(RoundedRectangle(cornerRadius: 12).fill(result.erGroen ? Color.green.opacity(0.05) : Color.red.opacity(0.05)))
@@ -403,6 +406,8 @@ struct AnalyseView: View {
         }
         .padding()
     }
+
+    // MARK: - Helper Views
 
     @ViewBuilder
     private func sectionCard<Content: View>(title: String, icon: String, color: Color, @ViewBuilder content: () -> Content) -> some View {
@@ -417,6 +422,7 @@ struct AnalyseView: View {
         .background(RoundedRectangle(cornerRadius: 12).fill(Color(.systemGray6)))
     }
 
+    // Fix #6: Row with accessibility label for VoiceOver
     private func row(_ label: String, _ value: Double, bold: Bool = false, color: Color? = nil) -> some View {
         HStack {
             Text(label).font(bold ? .subheadline.bold() : .subheadline)
@@ -425,6 +431,8 @@ struct AnalyseView: View {
                 .font(bold ? .subheadline.bold() : .subheadline)
                 .foregroundColor(color ?? (value < 0 ? .red : .primary))
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(label): \(Int(abs(value))) kroner\(value < 0 ? ", negativ" : "")")
     }
 }
 

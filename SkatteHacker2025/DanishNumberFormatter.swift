@@ -52,16 +52,21 @@ enum DanishNumberFormatter {
         return isNegative ? -value : value
     }
 
+    // MARK: - Formatting
+
+    private static let danishFormatter: NumberFormatter = {
+        let f = NumberFormatter()
+        f.numberStyle = .decimal
+        f.groupingSeparator = "."
+        f.decimalSeparator = ","
+        f.maximumFractionDigits = 0
+        f.minimumFractionDigits = 0
+        return f
+    }()
+
     /// Formater et tal til dansk visning: "450.000 kr"
     static func format(_ value: Double, includeCurrency: Bool = true) -> String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .decimal
-        formatter.groupingSeparator = "."
-        formatter.decimalSeparator = ","
-        formatter.maximumFractionDigits = 0
-        formatter.minimumFractionDigits = 0
-
-        let formatted = formatter.string(from: NSNumber(value: value)) ?? "\(Int(value))"
+        let formatted = danishFormatter.string(from: NSNumber(value: value)) ?? "\(Int(value))"
         return includeCurrency ? "\(formatted) kr" : formatted
     }
 
